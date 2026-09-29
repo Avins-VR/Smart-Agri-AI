@@ -4,7 +4,7 @@ AI Advisory endpoint.
 
 Endpoints
 ---------
-POST /api/advisory/generate   — Generate AI advisory sections via Mistral
+POST /api/advisory/generate   — Generate AI advisory sections via Groq API
 """
 
 from flask import Blueprint, request, jsonify
@@ -18,7 +18,7 @@ advisory_bp = Blueprint("advisory", __name__, url_prefix="/api/advisory")
 @jwt_required
 def generate_advisory():
     """
-    Generate AI-powered farm advisory using Mistral.
+    Generate AI-powered farm advisory using GROQ.
 
     Request JSON
     ------------

@@ -1,36 +1,55 @@
 # backend/services/chatbot_service.py
 """
-AI Chatbot service using Mistral AI.
+AI Chatbot service using Groq AI.
 Exact port of build_farm_context(), check_agriculture_topic(),
-get_mistral_response(), process_chat_message() from app.py
-— no prompt, classification, or restriction changes.
+get_groq_response(), process_chat_message() from the previous Mistral version.
+
+Prompt, classification, rejection message, and conversation logic are unchanged.
 """
 
 import time
 import requests
-from services.constants import MISTRAL_API_KEY, MISTRAL_MODEL, MISTRAL_URL
+
+from services.constants import GROQ_API_KEY, GROQ_MODEL, GROQ_URL
 
 
-def call_mistral(messages: list[dict]) -> str:
+def call_groq(messages: list[dict]) -> str:
     """
-    Call Mistral AI chat completions endpoint.
-    Exact port of call_mistral() from app.py — no changes.
+    Call Groq AI chat completions endpoint.
     """
-    hdrs = {
-        "Authorization": f"Bearer {MISTRAL_API_KEY}",
-        "Content-Type":  "application/json",
+
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
     }
-    payload  = {"model": MISTRAL_MODEL, "messages": messages}
-    response = requests.post(MISTRAL_URL, headers=hdrs, json=payload, timeout=60)
-    response.raise_for_status()
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": messages,
+        "include_reasoning": False,
+    }
+
+    response = requests.post(
+        GROQ_URL,
+        headers=headers,
+        json=payload,
+        timeout=60,
+    )
+
+    if not response.ok:
+        raise RuntimeError(
+            f"Groq API error {response.status_code}: {response.text}"
+        )
+
     return response.json()["choices"][0]["message"]["content"]
 
 
 def build_farm_context(data: dict, crop_info: dict) -> str:
     """
     Build the system-level farm context prompt for the chatbot.
-    Exact port of build_farm_context() from app.py — prompt unchanged.
+    Prompt unchanged.
     """
+
     return f"""You are Smart Agri AI, an expert agriculture assistant integrated into a real-time smart farm monitoring system.
 
 Current live farm sensor data:
@@ -51,53 +70,84 @@ Keep responses concise and practical."""
 
 def check_agriculture_topic(question: str) -> bool:
     """
-    Classify whether a question is agriculture-related using Mistral.
-    Exact port of check_agriculture_topic() from app.py — classifier prompt unchanged.
+    Classify whether a question is agriculture-related using Groq.
+    Classifier prompt unchanged.
     """
+
     try:
         time.sleep(0.5)
+
         classify_prompt = f"""You are a strict topic classifier. Reply with EXACTLY one word: YES or NO.
 Is the following question related to agriculture, farming, crops, soil, fertilizers, irrigation, plant diseases, livestock, pests, weather for farming, or any farm-related topic?
 Question: {question}
 Reply only YES or NO."""
-        result = call_mistral([{"role": "user", "content": classify_prompt}])
+
+        result = call_groq(
+            [
+                {
+                    "role": "user",
+                    "content": classify_prompt,
+                }
+            ]
+        )
+
         return result.strip().upper().startswith("YES")
+
     except Exception:
-        return True  # default to True on error — same as app.py
+        return True  # default to True on error — same as previous behavior
 
 
-def get_mistral_response(
+def get_groq_response(
     user_question: str,
     data: dict,
     crop_info: dict,
     conversation_history: list[dict],
 ) -> str:
     """
-    Generate a Mistral AI response in the context of the current farm.
-    Exact port of get_mistral_response() from app.py — no logic changes.
+    Generate a Groq AI response in the context of the current farm.
 
     Parameters
     ----------
     conversation_history : List of {"role": ..., "content": ...} dicts
                            from the ongoing conversation session.
     """
+
     try:
         time.sleep(0.5)
+
         system_msg = {
-            "role":    "system",
+            "role": "system",
             "content": build_farm_context(data, crop_info),
         }
+
         ack_msg = {
-            "role":    "assistant",
-            "content": "Understood! I am Smart Agri AI with access to your live farm data. "
-                       "I will provide accurate, data-driven agricultural advice based on your real-time sensor readings.",
+            "role": "assistant",
+            "content": (
+                "Understood! I am Smart Agri AI with access to your live farm data. "
+                "I will provide accurate, data-driven agricultural advice based on "
+                "your real-time sensor readings."
+            ),
         }
-        messages = [system_msg, ack_msg] + conversation_history + [
-            {"role": "user", "content": user_question}
-        ]
-        return call_mistral(messages)
+
+        messages = (
+            [system_msg]
+            + [ack_msg]
+            + conversation_history
+            + [
+                {
+                    "role": "user",
+                    "content": user_question,
+                }
+            ]
+        )
+
+        return call_groq(messages)
+
     except Exception as e:
-        return f"⚠️ AI response error: {e}. Please check your API key and try again."
+        return (
+            f"⚠️ AI response error: {e}. "
+            "Please check your Groq API key and try again."
+        )
 
 
 def process_chat_message(
@@ -108,12 +158,12 @@ def process_chat_message(
 ) -> tuple[str, bool]:
     """
     Process a user chat message: classify topic, generate response.
-    Exact port of process_chat_message() from app.py — rejection message unchanged.
 
     Returns
     -------
     (reply: str, is_agri: bool)
     """
+
     is_agri = check_agriculture_topic(user_input)
 
     if not is_agri:
@@ -127,7 +177,14 @@ def process_chat_message(
             "• 🌾 Harvesting & post-harvest storage\n"
             "• 🌡️ Temperature & weather impact on crops"
         )
+
         return rejection, False
 
-    reply = get_mistral_response(user_input, data, crop_info, conversation_history)
+    reply = get_groq_response(
+        user_input,
+        data,
+        crop_info,
+        conversation_history,
+    )
+
     return reply, True

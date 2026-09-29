@@ -12,7 +12,7 @@ export default function Chatbot() {
         <FaComments style={{ display:"inline",marginRight:8 }} />Smart Agri AI Chatbot
       </h1>
       <p style={{ fontFamily:"'Space Mono',monospace",fontSize:"0.72rem",color:"#4a7a42",marginBottom:16 }}>
-        Powered by Mistral AI · {cropInfo.crop} ({cropInfo.variety}) · Day {cropInfo.cropAgeDays} · Stage: {liveData.cropStage}
+        Powered by GROQ · {cropInfo.crop} ({cropInfo.variety}) · Day {cropInfo.cropAgeDays} · Stage: {liveData.cropStage}
       </p>
       <AlertCard variant="info" style={{ marginBottom:16 }}>
         Try asking: <strong>water status</strong> · <strong>fertilizer advice</strong> · <strong>weather today</strong> · <strong>pest situation</strong> · <strong>crop stage</strong><br />

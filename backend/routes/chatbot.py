@@ -4,7 +4,7 @@ AI Chatbot endpoint.
 
 Endpoints
 ---------
-POST /api/chatbot/message   — Send a message and receive a Mistral AI reply
+POST /api/chatbot/message   — Send a message and receive a Groq API reply
 """
 
 from flask import Blueprint, request, jsonify
@@ -26,7 +26,7 @@ def chat_message():
         "message": "How much water does my Rice crop need today?",
         "live_data": { ... },     // same shape as /api/advisory/generate
         "crop_info": { ... },     // same shape as /api/advisory/generate
-        "conversation_history": [  // ongoing Mistral conversation
+        "conversation_history": [  // ongoing Groq API conversation
             { "role": "user",      "content": "..." },
             { "role": "assistant", "content": "..." }
         ]

@@ -3,8 +3,6 @@ import axios from "axios";
 
 const BASE = import.meta.env.VITE_API_URL;
 const WEATHER_BASE = "https://api.open-meteo.com/v1/forecast";
-const MISTRAL_URL  = "https://api.mistral.ai/v1/chat/completions";
-const MISTRAL_KEY  = "9jh2jbbzvPbUtJT73tuQIxcEAOPdBuKr";
 
 const authHeaders = () => ({
   Authorization: `Bearer ${
@@ -174,83 +172,27 @@ export const mlApi = {
     ),
 };
 
-// ── Mistral AI ────────────────────────────────────────────────────────────────
-export async function callMistral(messages) {
-  const res = await axios.post(
-    MISTRAL_URL,
-    { model: "mistral-small", temperature: 0.3, max_tokens: 250, messages },
-    { headers: { Authorization: `Bearer ${MISTRAL_KEY}`, "Content-Type": "application/json" } }
-  );
-  return res.data.choices[0].message.content;
-}
+// ── Chatbot API ───────────────────────────────────────────────────────────────
 
-export async function checkAgricultureTopic(question) {
-  try {
-    const result = await callMistral([
-      {
-        role: "user",
-        content: `
-You are a strict topic classifier.
+export const chatbotApi = {
+  sendMessage: (payload) =>
+    axios.post(
+      `${BASE}/chatbot/message`,
+      payload,
+      { headers: authHeaders() }
+    ),
+};
 
-Reply with EXACTLY one word:
-YES
-or
-NO
+// ── Advisory API ──────────────────────────────────────────────────────────────
 
-A question is AGRICULTURE RELATED if it involves:
-
-- Crops
-- Farming
-- Farmers
-- Soil
-- Fertilizers
-- NPK
-- Irrigation
-- Water management
-- Moisture
-- Weather impact on crops
-- Plant diseases
-- Pest control
-- Harvesting
-- Yield
-- Greenhouse farming
-- Hydroponics
-- Organic farming
-- Livestock
-- Dairy farming
-- Poultry farming
-- Agricultural machinery
-- Any crop name
-
-Examples:
-
-Rice cultivation → YES
-Sugarcane irrigation → YES
-Wheat moisture requirement → YES
-Tomato disease control → YES
-Best fertilizer for cotton → YES
-Goat farming → YES
-Poultry feed management → YES
-
-Python programming → NO
-Java coding → NO
-Movie recommendation → NO
-IPL score → NO
-Mobile phones → NO
-
-Question:
-${question}
-
-Reply ONLY YES or NO.
-`
-      }
-    ]);
-
-    return result.trim().toUpperCase().startsWith("YES");
-  } catch {
-    return true;
-  }
-}
+export const advisoryApi = {
+  generate: (payload) =>
+    axios.post(
+      `${BASE}/advisory/generate`,
+      payload,
+      { headers: authHeaders() }
+    ),
+};
 
 export function buildFarmContext(liveData, cropInfo) {
   return `You are Smart Agri AI, an expert agriculture assistant integrated into a real-time smart farm monitoring system.

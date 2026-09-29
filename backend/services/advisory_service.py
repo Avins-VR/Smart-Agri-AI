@@ -1,27 +1,38 @@
 # backend/services/advisory_service.py
 """
-AI Advisory generation service using Mistral AI.
+AI Advisory generation service using GROQ API.
 Exact port of build_advisory_prompt(), parse_advisory_sections(),
 generate_ai_advisory() from app.py — no prompt or logic changes.
 """
 
-from services.constants import MISTRAL_API_KEY, MISTRAL_MODEL, MISTRAL_URL
+from services.constants import GROQ_API_KEY, GROQ_MODEL, GROQ_URL
 import requests
 
 
-# ── Mistral API call (mirrors call_mistral from app.py) ───────────────────────
-def call_mistral(messages: list[dict]) -> str:
-    """
-    Call Mistral AI chat completions endpoint.
-    Exact port of call_mistral() from app.py — no changes.
-    """
-    hdrs = {
-        "Authorization": f"Bearer {MISTRAL_API_KEY}",
-        "Content-Type":  "application/json",
+# ── GROQ API call (mirrors call_groq from app.py) ───────────────────────
+def call_groq(messages: list[dict]) -> str:
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
     }
-    payload  = {"model": MISTRAL_MODEL, "messages": messages}
-    response = requests.post(MISTRAL_URL, headers=hdrs, json=payload, timeout=60)
-    response.raise_for_status()
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": messages,
+    }
+
+    response = requests.post(
+        GROQ_URL,
+        headers=headers,
+        json=payload,
+        timeout=60,
+    )
+
+    if not response.ok:
+        raise RuntimeError(
+            f"Groq API error {response.status_code}: {response.text}"
+        )
+
     return response.json()["choices"][0]["message"]["content"]
 
 
@@ -108,7 +119,7 @@ RULES:
 
 def parse_advisory_sections(raw_text: str) -> list[dict]:
     """
-    Parse Mistral advisory response into structured sections.
+    Parse GROQ advisory response into structured sections.
     Exact port of parse_advisory_sections() from app.py — no logic changes.
     """
     section_meta = {
@@ -165,12 +176,12 @@ def generate_ai_advisory(
     pest_confidence: float = 0.0,
 ) -> list[dict]:
     """
-    Generate AI advisory sections using Mistral.
+    Generate AI advisory sections using GROQ.
     Exact port of generate_ai_advisory() from app.py — no logic changes.
     """
     prompt = build_advisory_prompt(data, crop_info, pest_confidence)
     try:
-        raw_text = call_mistral([{"role": "user", "content": prompt}])
+        raw_text = call_groq([{"role": "user", "content": prompt}])
         sections = parse_advisory_sections(raw_text)
         if not sections:
             return [{"icon": "🧠", "title": "AI Advisory", "body": raw_text.strip()}]

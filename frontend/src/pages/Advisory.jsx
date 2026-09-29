@@ -1,7 +1,7 @@
 // src/pages/Advisory.jsx
 import { useState, useEffect } from "react";
 import { useFarm } from "../context/FarmContext";
-import { callMistral, buildAdvisoryPrompt, parseAdvisorySections } from "../services/api";
+import { advisoryApi } from "../services/api";
 import { FaRobot, FaSyncAlt } from "react-icons/fa";
 import AdvisoryCard from "../components/AdvisoryCard";
 import AlertCard from "../components/AlertCard";
@@ -42,15 +42,83 @@ export default function Advisory() {
 
   const generate = async () => {
     setLoading(true);
+
     try {
-      const prompt = buildAdvisoryPrompt(liveData, cropInfo, pestConfidence);
-      const raw    = await callMistral([{ role:"user", content:prompt }]);
-      const sects  = parseAdvisorySections(raw);
-      setAdvisoryCache(sects.length ? sects : [{ icon:"info", title:"AI Advisory", body:raw.trim() }]);
+      // Convert frontend data to backend format
+      const live_data = {
+        moisture: liveData.moistureLabel,
+        moisture_numeric: liveData.moistureNumeric,
+        temp: liveData.temp,
+        humidity: liveData.humidity,
+        rain: liveData.rain,
+        sunlight: liveData.sunlight,
+        crop_stage: liveData.cropStage,
+        pest: liveData.pest,
+        pest_prediction: liveData.pestPrediction,
+        health: liveData.health,
+        n: liveData.n,
+        p: liveData.p,
+        k: liveData.k,
+      };
+
+      const crop_info = {
+        crop: cropInfo.crop,
+        variety: cropInfo.variety,
+        acres: cropInfo.acres,
+        soil: cropInfo.soil,
+        planting_date: cropInfo.plantingDate,
+        crop_age_days: cropInfo.cropAgeDays,
+        crop_stage: liveData.cropStage,
+        estimated_harvest_date: cropInfo.estimatedHarvestDate,
+        total_duration: cropInfo.totalDuration,
+        irr_status: cropInfo.irrStatus,
+        daily_req_mm: cropInfo.dailyReqMm,
+      };
+
+      const response = await advisoryApi.generate({
+        live_data,
+        crop_info,
+        pest_confidence: pestConfidence,
+      });
+
+      const result = response.data;
+
+      if (!result.success) {
+        throw new Error(
+          result.message || "Advisory generation failed."
+        );
+      }
+
+      // Backend returns "sections"
+      const sections = result.sections || [];
+
+      setAdvisoryCache(
+        sections.length
+          ? sections
+          : [
+              {
+                icon: "🧠",
+                title: "AI Advisory",
+                body: "No advisory content was returned.",
+              },
+            ]
+      );
+
       setAdvisoryCacheKey(currentKey);
       setAdvisoryGeneratedAt(new Date());
+
     } catch (e) {
-      setAdvisoryCache([{ icon:"info", title:"Advisory Unavailable", body:`Could not fetch advisory. Error: ${e.message}` }]);
+      console.error("Advisory request failed:", e);
+
+      setAdvisoryCache([
+        {
+          icon: "⚠️",
+          title: "Advisory Unavailable",
+          body: `Could not fetch advisory. Error: ${
+            e.response?.data?.message || e.message
+          }`,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -78,7 +146,7 @@ export default function Advisory() {
       <p style={{ fontFamily:"'Space Mono',monospace",fontSize:isMobile
         ? "0.65rem"
         : "0.72rem",color:"#4a7a42",marginBottom:16,lineHeight:1.6,overflowWrap:"break-word"}}>
-        Live AI-generated agronomic recommendations · Mistral AI · {cropInfo.crop} ({cropInfo.variety}) · {cropInfo.acres} acres · Day {cropInfo.cropAgeDays} · Stage: {liveData.cropStage}
+        Live AI-generated agronomic recommendations · Groq · {cropInfo.crop} ({cropInfo.variety}) · {cropInfo.acres} acres · Day {cropInfo.cropAgeDays} · Stage: {liveData.cropStage}
       </p>
 
       {/* Snapshot bar */}
@@ -133,7 +201,7 @@ export default function Advisory() {
         )}
       </div>
 
-      {loading && <LoadingSpinner text="Analysing live farm data with Mistral AI…" />}
+      {loading && <LoadingSpinner text="Analysing live farm data with Groq AI…" />}
 
       {!loading && advisoryCache && (
         <div style={{ display:"grid",gridTemplateColumns:isMobile

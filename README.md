@@ -349,7 +349,7 @@ Poor Health Score
 
 ## 💬 Agriculture AI Chatbot
 
-### Powered by Mistral API
+### Powered by GROQ API
 
 Farmers can interact with an intelligent agricultural assistant.
 
@@ -407,7 +407,7 @@ User Sign Up / Login
  AI Advisory System
             │
             ▼
- Mistral AI Chatbot
+ Groq API Chatbot
 ```
 
 ---
@@ -422,7 +422,7 @@ User Sign Up / Login
 | Authentication | JWT |
 | Machine Learning | Scikit-Learn (Random Forest) |
 | Deep Learning | PyTorch (EfficientNetB0) |
-| APIs | Open-Meteo API, Mistral API |
+| APIs | Open-Meteo API,GROQ API |
 | Maps | React Leaflet |
 | Charts | Recharts |
 | Data Processing | Pandas, NumPy |

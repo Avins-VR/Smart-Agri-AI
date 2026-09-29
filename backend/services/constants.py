@@ -64,10 +64,23 @@ VARIETY_WATER_REQ: dict[str, float] = {
     "White Paddy": 7.5, "Red Paddy": 7.0,
 }
 
-# ── Mistral AI ─────────────────────────────────────────────────────────────────
-MISTRAL_API_KEY: str  = "9jh2jbbzvPbUtJT73tuQIxcEAOPdBuKr"
-MISTRAL_MODEL:   str  = "mistral-small"
-MISTRAL_URL:     str  = "https://api.mistral.ai/v1/chat/completions"
+# ── GROQ AI ─────────────────────────────────────────────────────────────────
+# ── Groq AI ───────────────────────────────────────────────────────────────────
+
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL: str = os.getenv(
+    "GROQ_MODEL",
+    "openai/gpt-oss-20b"
+)
+GROQ_URL: str = os.getenv(
+    "GROQ_URL",
+    "https://api.groq.com/openai/v1/chat/completions"
+)
 
 # ── Open-Meteo ─────────────────────────────────────────────────────────────────
 WEATHER_LAT: float = 13.08

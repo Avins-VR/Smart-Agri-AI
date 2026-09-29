@@ -1,5 +1,5 @@
 // src/context/FarmContext.jsx
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { mlApi } from "../services/api";
 import { landsApi, fetchWeather, fetch14DayRain } from "../services/api";
@@ -46,7 +46,7 @@ export function FarmProvider({ children }) {
 
   // ── Chat state ────────────────────────────────────────────────────────────────
   const [chatHistory,     setChatHistory]     = useState([]);
-  const [mistralMessages, setMistralMessages] = useState([]);
+  const [groqMessages, setGroqMessages] = useState([]);
 
   // ── Weather + moisture ────────────────────────────────────────────────────────
   const [weather,         setWeather]         = useState(null);
@@ -235,7 +235,7 @@ export function FarmProvider({ children }) {
 
     // chat
     chatHistory, setChatHistory,
-    mistralMessages, setMistralMessages,
+    groqMessages, setGroqMessages,
   };
 
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;

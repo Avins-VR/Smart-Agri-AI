@@ -2,10 +2,10 @@
 import { useState, useRef, useEffect } from "react";
 import { FaRobot, FaTrash, FaPaperPlane } from "react-icons/fa";
 import { useFarm } from "../context/FarmContext";
-import { callMistral, checkAgricultureTopic, buildFarmContext } from "../services/api";
+import { chatbotApi } from "../services/api";
 
 export default function ChatBot({ mini = false }) {
-  const { liveData, cropInfo, chatHistory, setChatHistory, mistralMessages, setMistralMessages } = useFarm();
+  const { liveData, cropInfo, chatHistory, setChatHistory, groqMessages, setGroqMessages } = useFarm();
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
@@ -17,79 +17,89 @@ export default function ChatBot({ mini = false }) {
       });
     }
   }, [chatHistory, mini]);
-
   const send = async () => {
     const q = input.trim();
+
     if (!q || loading) return;
-    setInput(""); setLoading(true);
+
+    setInput("");
+    setLoading(true);
 
     try {
-      const isAgri = await checkAgricultureTopic(q);
-      let reply;
-      if (!isAgri) {
-        reply = "I can only answer agriculture-related questions.\n\nTry asking about:\n• Crops & planting techniques\n• Soil health & fertilizers\n• Irrigation & water management\n• Pest control & plant diseases\n• Harvesting & post-harvest storage\n• Temperature & weather impact on crops";
-        setChatHistory(h => [...h, { role:"user", text:q }, { role:"reject", text:reply }]);
-      } else {
-        const sysMsg = {
-        role: "system",
-        content: `
-        ${buildFarmContext(liveData, cropInfo)}
+      // Convert frontend farm data to the format expected by Flask backend
+      const live_data = {
+        moisture: liveData.moistureLabel,
+        moisture_numeric: liveData.moistureNumeric,
+        temp: liveData.temp,
+        humidity: liveData.humidity,
+        rain: liveData.rain,
+        sunlight: liveData.sunlight,
+        crop_stage: liveData.cropStage,
+        pest: liveData.pest,
+        pest_prediction: liveData.pestPrediction,
+        health: liveData.health,
+        n: liveData.n,
+        p: liveData.p,
+        k: liveData.k,
+      };
 
-        You are Smart Agri AI.
+      const crop_info = {
+        crop: cropInfo.crop,
+        variety: cropInfo.variety,
+        acres: cropInfo.acres,
+        soil: cropInfo.soil,
+        planting_date: cropInfo.plantingDate,
+        crop_age_days: cropInfo.cropAgeDays,
+        estimated_harvest_date: cropInfo.estimatedHarvestDate,
+        total_duration: cropInfo.totalDuration,
+        irr_status: cropInfo.irrStatus,
+        daily_req_mm: cropInfo.dailyReqMm,
+      };
 
-        Rules:
+      const response = await chatbotApi.sendMessage({
+        message: q,
+        live_data,
+        crop_info,
+        conversation_history: groqMessages,
+      });
 
-        1. Answer ANY agriculture-related question.
+      const result = response.data;
 
-        2. Do NOT limit answers to the current farm crop.
-
-        3. If user asks about Rice, answer Rice.
-
-        4. If user asks about Wheat, answer Wheat.
-
-        5. If user asks about Sugarcane, answer Sugarcane.
-
-        6. If user asks about Cotton, Tomato, Paddy, Maize or any crop, answer that crop.
-
-        7. Use farm sensor data only when the question is about the user's current farm.
-
-        8. Reject ONLY questions unrelated to agriculture.
-
-        9. Give practical farmer-friendly recommendations.
-
-        10. Keep answers SHORT.
-
-        11. Maximum 5 bullet points.
-
-        12. Maximum 120 words.
-
-        13. Do not provide long reports, large tables, or lengthy explanations unless explicitly requested.
-
-        14. Give direct actionable advice first.
-
-        15. For irrigation, fertilizer, pest, disease, weather, and crop questions:
-            - Answer in 3–5 bullet points.
-            - Include only key values and recommendations.
-
-        16. Use this format:
-
-        ✅ Response:
-        • Point 1
-        • Point 2
-        • Point 3
-
-        🌱 Farmer Tip:
-        • One practical tip
-        `
-        };
-        const ackMsg = { role:"assistant", content:"Understood! I am Smart Agri AI with access to your live farm data. I will provide accurate, data-driven agricultural advice." };
-        const msgs   = [sysMsg, ackMsg, ...mistralMessages, { role:"user", content:q }];
-        reply = await callMistral(msgs);
-        setMistralMessages(m => [...m, { role:"user", content:q }, { role:"assistant", content:reply }]);
-        setChatHistory(h => [...h, { role:"user", text:q }, { role:"ai", text:reply }]);
+      if (!result.success) {
+        throw new Error(result.message || "Chatbot request failed.");
       }
+
+      const reply = result.reply;
+
+      // Backend already performs agriculture classification
+      if (!result.is_agri) {
+        setChatHistory(h => [
+          ...h,
+          { role: "user", text: q },
+          { role: "reject", text: reply },
+        ]);
+      } else {
+        setChatHistory(h => [
+          ...h,
+          { role: "user", text: q },
+          { role: "ai", text: reply },
+        ]);
+      }
+
+      // Backend returns the updated Groq conversation history
+      setGroqMessages(result.updated_history || []);
+
     } catch (e) {
-      setChatHistory(h => [...h, { role:"user", text:q }, { role:"reject", text:`AI error: ${e.message}` }]);
+      console.error("Chatbot request failed:", e);
+
+      setChatHistory(h => [
+        ...h,
+        { role: "user", text: q },
+        {
+          role: "reject",
+          text: `AI error: ${e.response?.data?.message || e.message}`,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -101,7 +111,7 @@ export default function ChatBot({ mini = false }) {
     <div style={{ background:"#0b1109",border:"1px solid #1e3d1a",borderRadius:14,padding:"1rem 1.2rem" }}>
       {!mini && chatHistory.length === 0 && (
         <div style={{ background:"#101f0e",border:"1px solid #1e3d1a",borderRadius:10,padding:"10px 14px",fontFamily:"'Space Mono',monospace",fontSize:"0.82rem",color:"#61ba6a",marginBottom:12,lineHeight:1.6 }}>
-          Hello! I am Smart Agri AI, powered by Mistral AI. I have full context of your <strong>{cropInfo.crop} ({cropInfo.variety})</strong> farm — Day {cropInfo.cropAgeDays}, Stage: {liveData.cropStage}, Est. Harvest: {cropInfo.estimatedHarvestDate}. Ask me anything!
+          Hello! I am Smart Agri AI, powered by GROQ. I have full context of your <strong>{cropInfo.crop} ({cropInfo.variety})</strong> farm — Day {cropInfo.cropAgeDays}, Stage: {liveData.cropStage}, Est. Harvest: {cropInfo.estimatedHarvestDate}. Ask me anything!
         </div>
       )}
 
@@ -152,7 +162,7 @@ export default function ChatBot({ mini = false }) {
           onMouseLeave={e => e.currentTarget.style.background="rgba(22,163,74,0.2)"}>
           <FaPaperPlane size={13} />
         </button>
-        <button onClick={() => { setChatHistory([]); setMistralMessages([]); }}
+        <button onClick={() => { setChatHistory([]); setGroqMessages([]); }}
           style={{ padding:"9px 12px",borderRadius:8,background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",color:"#fca5a5",cursor:"pointer",display:"flex",alignItems:"center",transition:"all 0.15s" }}
           onMouseEnter={e => e.currentTarget.style.background="rgba(239,68,68,0.15)"}
           onMouseLeave={e => e.currentTarget.style.background="rgba(239,68,68,0.08)"}>
