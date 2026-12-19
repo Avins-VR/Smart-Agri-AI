@@ -37,4 +37,40 @@ def _ensure_indexes(db: Database) -> None:
     db["users"].create_index("phone")
     db["lands"].create_index("user_id")
     db["lands"].create_index("created_at")
+
+    # Pest detection history: exactly one record per land per calendar date
+    db["pest_detection_history"].create_index(
+        [("land_id", 1), ("date", 1)],
+        unique=True,
+        name="uniq_land_date",
+    )
+    db["pest_detection_history"].create_index("date", name="idx_date")
+    db["pest_detection_history"].create_index("user_id", name="idx_user")
+
+    # Soil moisture prediction history: exactly one record per land per date
+    db["soil_moisture_history"].create_index(
+        [("land_id", 1), ("date", 1)],
+        unique=True,
+        name="uniq_land_date",
+    )
+    db["soil_moisture_history"].create_index("date", name="idx_date")
+    db["soil_moisture_history"].create_index("user_id", name="idx_user")
     print("[DB] Indexes verified.")
+
+    # NPK prediction history: exactly one record per land per date
+    db["npk_history"].create_index(
+        [("land_id", 1), ("date", 1)],
+        unique=True,
+        name="uniq_land_date",
+    )
+    db["npk_history"].create_index("date", name="idx_date")
+    db["npk_history"].create_index("user_id", name="idx_user")
+
+    # Crop health history: exactly one record per land per date
+    db["crop_health_history"].create_index(
+        [("land_id", 1), ("date", 1)],
+        unique=True,
+        name="uniq_land_date",
+    )
+    db["crop_health_history"].create_index("date", name="idx_date")
+    db["crop_health_history"].create_index("user_id", name="idx_user")

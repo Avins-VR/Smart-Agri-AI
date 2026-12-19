@@ -11,10 +11,12 @@ POST /api/ml/crop-stage      — Calculate crop age and growth stage
 POST /api/ml/irrigation      — Calculate irrigation recommendation
 """
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from PIL import Image
 
-from routes.lands import jwt_required          # reuse existing decorator
+from routes.lands import jwt_required, _get_land_or_404   # reuse existing helpers
+from services.pest_history_service import save_prediction, save_pest_image, get_history
+from services.soil_history_service import get_history as get_soil_history
 from services.soil_moisture_service import predict_soil_moisture_rf
 from services.npk_service import predict_npk
 from services.pest_service          import predict_pest
@@ -329,6 +331,12 @@ def npk_history():
 # ══════════════════════════════════════════════════════════════════════════════
 # POST /api/ml/pest-predict
 # ══════════════════════════════════════════════════════════════════════════════
+def _form_float(name: str):
+    value = request.form.get(name)
+    if value is None or str(value).strip() == "":
+        return None
+    return float(value)
+
 
 @ml_bp.route("/pest-predict", methods=["POST"])
 @jwt_required
@@ -359,10 +367,63 @@ def pest_predict_endpoint():
         print("PREDICTION:", pred)
         print("CONFIDENCE:", conf)
 
+        # ── Rolling 14-day pest history ──────────────────────────────────────
+        history_saved   = False
+        health_score    = None
+        health_category = None
+        land_id         = (request.form.get("land_id") or "").strip()
+
+        if land_id:
+            try:
+                land, land_err = _get_land_or_404(land_id, g.user_id)
+
+                if land_err is None:
+                    vals = {
+                        key: _form_float(key)
+                        for key in ("moisture_numeric", "temp", "humidity", "n", "p", "k")
+                    }
+
+                    if all(v is not None for v in vals.values()):
+                        health_score = compute_health_score(
+                            pest_prediction  = pred,
+                            moisture_numeric = vals["moisture_numeric"],
+                            temp             = vals["temp"],
+                            humidity         = vals["humidity"],
+                            n                = vals["n"],
+                            p                = vals["p"],
+                            k                = vals["k"],
+                        )
+                        status = get_health_status(health_score)
+                        health_category = (
+                            status.get("label") if isinstance(status, dict) else str(status)
+                        )
+
+                    image_path = save_pest_image(img, str(land["_id"]))
+
+                    save_prediction(
+                        user_id         = g.user_id,
+                        land_id         = str(land["_id"]),
+                        classification  = pred,
+                        confidence      = conf,
+                        health_score    = health_score,
+                        health_category = health_category,
+                        image_path      = image_path,
+                    )
+                    history_saved = True
+                else:
+                    print("PEST HISTORY SKIPPED: land not found or not owned by user")
+
+            except Exception:
+                print("PEST HISTORY SAVE ERROR:")
+                traceback.print_exc()
+
         return jsonify({
             "success": True,
             "prediction": pred,
-            "confidence": conf
+            "confidence": conf,
+            "health_score": health_score,
+            "health_category": health_category,
+            "history_saved": history_saved
         })
 
     except Exception as e:
@@ -434,6 +495,25 @@ def health_history():
     planting_date = d["planting_date"]
     pest_prediction = d["pest_prediction"]
 
+    # ── Per-day pest status from the rolling 14-day history ──────────────────
+    # Falls back to the single pest_prediction from the request when no land_id
+    # is sent, or when a day has no stored record (before the first prediction).
+    pest_by_date = {}
+    land_id = str(d.get("land_id") or "").strip()
+
+    if land_id:
+        try:
+            land, land_err = _get_land_or_404(land_id, g.user_id)
+
+            if land_err is None:
+                for rec in get_history(str(land["_id"]), land["user_id"]):
+                    prediction = rec.get("prediction")
+                    if prediction:
+                        pest_by_date[rec["date"]] = prediction["classification"]
+        except Exception:
+            print("HEALTH HISTORY: pest history lookup failed")
+            traceback.print_exc()
+
     results = []
 
     planting_date_obj = date_cls.fromisoformat(
@@ -477,8 +557,10 @@ def health_history():
             soil_moisture=moisture
         )
 
+        day_pest = pest_by_date.get(day["date"], pest_prediction)
+
         health = compute_health_score(
-            pest_prediction=pest_prediction,
+            pest_prediction=day_pest,
             moisture_numeric=moisture,
             temp=day["temp"],
             humidity=day["humidity"],
@@ -489,7 +571,8 @@ def health_history():
 
         results.append({
             "date": day["date"],
-            "health": health
+            "health": health,
+            "pest_prediction": day_pest
         })
 
     return jsonify({
@@ -596,6 +679,24 @@ def irrigation_history():
     variety = d["variety"]
     planting_date = d["planting_date"]
 
+    # ── Stored daily moisture predictions for this land ──────────────────────
+    # Falls back to the model for any day with no stored record, or when no
+    # land_id is sent.
+    stored_moisture = {}
+    land_id = str(d.get("land_id") or "").strip()
+
+    if land_id:
+        try:
+            land, land_err = _get_land_or_404(land_id, g.user_id)
+
+            if land_err is None:
+                for rec in get_soil_history(land):
+                    if rec.get("moisture") is not None:
+                        stored_moisture[rec["date"]] = rec["moisture"]
+        except Exception:
+            print("IRRIGATION HISTORY: stored moisture lookup failed")
+            traceback.print_exc()
+
     results = []
 
     planting_date_obj = date_cls.fromisoformat(
@@ -620,14 +721,17 @@ def irrigation_history():
             offset_days
         )
 
-        moisture, _ = predict_soil_moisture_rf(
-            temp=day["temp"],
-            humidity=day["humidity"],
-            rain_str=day["rain"],
-            sunlight=day["sunlight"],
-            crop=crop,
-            stage=historical_stage
-        )
+        moisture = stored_moisture.get(day["date"])
+
+        if moisture is None:
+            moisture, _ = predict_soil_moisture_rf(
+                temp=day["temp"],
+                humidity=day["humidity"],
+                rain_str=day["rain"],
+                sunlight=day["sunlight"],
+                crop=crop,
+                stage=historical_stage
+            )
 
         irrigation = calculate_irrigation_need(
             moisture_numeric=moisture,

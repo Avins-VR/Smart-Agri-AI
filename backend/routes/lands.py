@@ -463,12 +463,11 @@ def update_land(land_id: str):
 # ══════════════════════════════════════════════════════════════════════════════
 # DELETE /api/lands/<land_id>  — Delete a land entry
 # ══════════════════════════════════════════════════════════════════════════════
-
 @lands_bp.route("/<land_id>", methods=["DELETE"])
 @jwt_required
 def delete_land(land_id: str):
     """
-    Permanently delete a land entry.
+    Permanently delete a land entry and its history records.
     The land must belong to the authenticated user.
 
     Success — 200
@@ -487,10 +486,16 @@ def delete_land(land_id: str):
     if err:
         return err
 
-    # 2. Delete
+    # 2. Delete the land and its history records
     try:
         db = get_db()
         db["lands"].delete_one({"_id": land["_id"]})
+
+        land_id_str = str(land["_id"])
+        db["soil_moisture_history"].delete_many({"land_id": land_id_str})
+        db["pest_detection_history"].delete_many({"land_id": land_id_str})
+        db["crop_health_history"].delete_many({"land_id": land_id_str})
+        
     except PyMongoError as exc:
         return jsonify({
             "success": False,

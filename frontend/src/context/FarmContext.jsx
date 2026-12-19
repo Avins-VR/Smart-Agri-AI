@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { mlApi } from "../services/api";
-import { landsApi, fetchWeather, fetch14DayRain } from "../services/api";
+import { landsApi, fetchWeather, fetch14DayRain, pestHistoryApi } from "../services/api";
 import {
   CROP_VARIETIES, calculateCropAgeAndStage,
   calculateIrrigationNeed, computeHealthScore,
@@ -172,7 +172,27 @@ export function FarmProvider({ children }) {
       .catch(e => { setWeatherError(e.message); setWeatherLoading(false); });
   }, []);
 
+  // ── Load the latest stored pest status from the database ─────────────────────
+  useEffect(() => {
+    const id = land?.id || landId;
+    if (!id) return;
 
+    let cancelled = false;
+
+    pestHistoryApi.getHistory(id)
+      .then(res => {
+        if (cancelled) return;
+        const records = (res.data.history || []).filter(h => h.prediction);
+        if (!records.length) return;
+
+        const latest = records[records.length - 1].prediction;
+        setPestPrediction(latest.classification);
+        setPestConfidence(latest.confidence);
+      })
+      .catch(err => console.error("Pest history load failed:", err));
+
+    return () => { cancelled = true; };
+  }, [land?.id, landId]);
 
   // ── Derived live data (mirrors get_live_data) ─────────────────────────────────
   const moistureLabel = getMoistureLabel(moistureNumeric);

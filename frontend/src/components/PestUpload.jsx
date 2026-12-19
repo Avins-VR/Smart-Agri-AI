@@ -2,15 +2,21 @@
 import { useState, useRef, useEffect } from "react";
 import { FaUpload, FaMicroscope } from "react-icons/fa";
 import { useFarm } from "../context/FarmContext";
-import { mlApi } from "../services/api";
+import { mlApi, pestHistoryApi } from "../services/api";
 import { computeHealthScore, getHealthStatus } from "../utils/farmLogic";
 
 export default function PestUpload() {
   const { liveData, pestPrediction, pestConfidence, pestImageUploaded,
           setPestPrediction, setPestConfidence, setPestImageUploaded } = useFarm();
+  const farm = useFarm();
+  const selectedLand = farm.selectedLand || farm.land || farm.activeLand || null;
+  const landId =
+    selectedLand?.id || selectedLand?._id || selectedLand?.land_id || null;
+
   const [preview, setPreview] = useState(null);
   const [file, setFile] = useState(null);
   const [running, setRunning] = useState(false);
+  const [history, setHistory] = useState([]);
 
   const [isMobile, setIsMobile] = useState(
     window.innerWidth <= 768
@@ -29,6 +35,24 @@ export default function PestUpload() {
       window.removeEventListener("resize", handleResize);
     };
   }, []);
+
+  const fetchHistory = async () => {
+    if (!landId) {
+      setHistory([]);
+      return;
+    }
+    try {
+      const res = await pestHistoryApi.getHistory(landId);
+      setHistory(res.data.history || []);
+    } catch (err) {
+      console.error("Pest history fetch failed:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landId]);
 
   const handleFile = (f) => {
     if (!f) return;
@@ -49,10 +73,18 @@ export default function PestUpload() {
     try {
       const fd = new FormData();
       fd.append("image", file);
+      if (landId) fd.append("land_id", landId);
+      fd.append("moisture_numeric", liveData.moistureNumeric);
+      fd.append("temp", liveData.temp);
+      fd.append("humidity", liveData.humidity);
+      fd.append("n", liveData.n);
+      fd.append("p", liveData.p);
+      fd.append("k", liveData.k);
       const res = await mlApi.pestPredict(fd);
       setPestPrediction(res.data.prediction);
       setPestConfidence(res.data.confidence);
       setPestImageUploaded(true);
+      fetchHistory();
     } catch (err) {
       console.error("Pest predict failed:", err);
 
@@ -229,6 +261,65 @@ export default function PestUpload() {
           </div>
         )}
       </div>
+
+      {/* 14-day pest history */}
+      {landId && history.length > 0 && (
+        <div style={{ gridColumn:"1 / -1",fontFamily:"'Space Mono',monospace",width:"100%",minWidth:0 }}>
+          <p style={{ fontSize:"0.68rem",color:"#4a7a42",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10 }}>
+            14-Day Pest History
+          </p>
+          <div
+            style={{
+              display:"grid",
+              gridTemplateColumns:isMobile ? "repeat(7, 1fr)" : "repeat(14, 1fr)",
+              gap:6
+            }}
+          >
+            {history.map((day) => {
+              const status = day.prediction?.pest_status;
+              const carried = day.record_type === "carried_forward";
+              const color =
+                status === "Detected" ? "#fa5d5d"
+                : status === "Not Detected" ? "#61ba6a"
+                : "#4a5a48";
+              const bg =
+                status === "Detected" ? "#2b0909"
+                : status === "Not Detected" ? "#0d2b0d"
+                : "#101810";
+
+              return (
+                <div
+                  key={day.date}
+                  title={
+                    status
+                      ? `${day.date} — ${status} (${carried ? "carried forward from " + day.original_prediction_date : "new prediction"})`
+                      : `${day.date} — no data`
+                  }
+                  style={{
+                    background:bg,
+                    border:`1px ${carried ? "dashed" : "solid"} ${color}`,
+                    borderRadius:8,
+                    padding:"6px 2px",
+                    textAlign:"center",
+                    opacity:carried ? 0.75 : 1,
+                    minWidth:0
+                  }}
+                >
+                  <p style={{ fontSize:"0.55rem",color:"#4a7a42",marginBottom:2 }}>
+                    {day.date.slice(5)}
+                  </p>
+                  <p style={{ fontSize:"0.6rem",fontWeight:700,color }}>
+                    {status === "Detected" ? "Pest" : status === "Not Detected" ? "Healthy" : "—"}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <p style={{ fontSize:"0.58rem",color:"#3a6633",marginTop:8 }}>
+            Solid border = new prediction · Dashed border = carried forward
+          </p>
+        </div>
+      )}
     </div>
   );
 }

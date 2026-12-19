@@ -8,7 +8,7 @@ import { fetch14DayRain,fetch14DayWeather, fetchIrrigationHistory} from "../serv
 import SectionHead from "../components/SectionHead";
 
 export default function Irrigation() {
-  const { liveData, cropInfo } = useFarm();
+  const { liveData, cropInfo, land } = useFarm();
   const [rainData, setRainData] = useState([]);
   useEffect(() => { fetch14DayRain().then(setRainData).catch(()=>{}); }, []);
 
@@ -49,7 +49,10 @@ export default function Irrigation() {
 
           variety: cropInfo.variety,
 
-          planting_date: cropInfo.plantingDate
+          planting_date: cropInfo.plantingDate,
+
+          land_id: land?.id
+          
         });
 
       if (!result.success) return;
@@ -81,7 +84,7 @@ export default function Irrigation() {
 
     loadHistory();
 
-  }, []);
+  }, [land?.id]);
   const barData = rows.filter(r => r["Duration (min)"] > 0);
 
   return (

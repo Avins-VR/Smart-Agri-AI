@@ -1,18 +1,18 @@
 // src/pages/SoilMoisture.jsx
 import { useFarm } from "../context/FarmContext";
 import { useEffect, useState } from "react";
-import { fetch14DayWeather, mlApi } from "../services/api";
+import { soilHistoryApi } from "../services/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { FaTint } from "react-icons/fa";
 import SectionHead from "../components/SectionHead";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 export default function SoilMoisture() {
-  const {
-    liveData,
-    cropInfo,
-    cropAgeInfo
-  } = useFarm();
+  const farm = useFarm();
+  const selectedLand = farm.selectedLand || farm.land || farm.activeLand || null;
+  const landId =
+    selectedLand?.id || selectedLand?._id || selectedLand?.land_id || null;
+
   const [series, setSeries] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -39,59 +39,48 @@ export default function SoilMoisture() {
     useEffect(() => {
 
     async function loadHistory() {
+      if (!landId) {
+        setSeries([]);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
 
-        const weatherHistory =
-          await fetch14DayWeather();
-
-        const res =
-          await mlApi.soilMoistureHistory({
-
-            weather_history: weatherHistory,
-
-            crop: cropInfo.crop,
-
-            variety: cropInfo.variety,
-
-            planting_date: cropInfo.plantingDate
-
-          });
+        const res = await soilHistoryApi.getHistory(landId);
 
         if (res.data.success) {
 
           setSeries(
-            res.data.history.map(day => ({
-              date: new Date(day.date).toLocaleDateString(
-                "en-US",
-                {
-                  month: "short",
-                  day: "numeric"
-                }
-              ),
-              "Moisture %": day.moisture
-            }))
+            res.data.history
+              .filter(day => day.moisture !== null && day.moisture !== undefined)
+              .map(day => ({
+                date: new Date(day.date).toLocaleDateString(
+                  "en-US",
+                  {
+                    month: "short",
+                    day: "numeric"
+                  }
+                ),
+                "Moisture %": day.moisture
+              }))
           );
 
         }
-      setLoading(false);
 
       } catch (err) {
 
         console.error("History Error:", err);
+
+      } finally {
         setLoading(false);
-
-
       }
     }
 
     loadHistory();
 
-  }, [
-      cropInfo.crop,
-      cropInfo.variety,
-      cropInfo.plantingDate
-    ]);
+  }, [landId]);
   const tableData = series.map(r => ({
     ...r, Status: r["Moisture %"] < 30 ? "Dry" : r["Moisture %"] <= 70 ? "Optimal" : "Wet"
   }));

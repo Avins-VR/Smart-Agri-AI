@@ -12,6 +12,7 @@ class Config:
     DB_NAME: str = os.getenv("DB_NAME", "smart_agri_ai")
     FLASK_ENV: str = os.getenv("FLASK_ENV", "production")
     DEBUG: bool = os.getenv("FLASK_DEBUG", "False").lower() == "true"
+    APP_TIMEZONE: str = os.getenv("APP_TIMEZONE", "Asia/Kolkata")
     ALLOWED_ORIGINS: list[str] = [
         origin.strip()
         for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")

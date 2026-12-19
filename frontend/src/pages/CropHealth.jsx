@@ -8,11 +8,13 @@ import Badge from "../components/Badge";
 import SectionHead from "../components/SectionHead";
 import HealthGauge from "../components/HealthGauge";
 import { useState, useEffect } from "react";
-import {fetch14DayWeather,mlApi} from "../services/api";
+import { healthHistoryApi } from "../services/api";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 export default function CropHealth() {
-  const { liveData, cropAgeInfo, cropInfo, pestPrediction } = useFarm();
+  const { liveData, cropAgeInfo, cropInfo, pestPrediction, land } = useFarm();
+  const landId = land?.id || null;
+
   const hs = getHealthStatus(liveData.health);
   const [hSeries, setHSeries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,34 +43,16 @@ export default function CropHealth() {
     useEffect(() => {
 
       async function loadHistory() {
+        if (!landId) {
+          setHSeries([]);
+          setLoading(false);
+          return;
+        }
+
         setLoading(true);
         try {
 
-          const weatherHistory =
-            await fetch14DayWeather();
-
-          const res =
-            await mlApi.healthHistory({
-
-              weather_history:
-                weatherHistory,
-
-              crop:
-                cropInfo.crop,
-
-              variety:
-                cropInfo.variety,
-
-              soil_type:
-                cropInfo.soil,
-
-              planting_date:
-                cropInfo.plantingDate,
-
-              pest_prediction:
-                pestPrediction
-
-            });
+          const res = await healthHistoryApi.getHistory(landId);
 
           if (res.data.success) {
 
@@ -83,10 +67,9 @@ export default function CropHealth() {
                     }
                   ),
                 "Health Score":
-                  r.health
+                  r.health_score
               }))
             );
-          setLoading(false);
           }
 
         } catch (err) {
@@ -95,43 +78,32 @@ export default function CropHealth() {
             "Health History Error",
             err
           );
+        } finally {
           setLoading(false);
         }
       }
 
       loadHistory();
 
-    }, [
-      cropInfo.crop,
-      cropInfo.variety,
-      cropInfo.soil,
-      cropInfo.plantingDate,
-      pestPrediction
-    ]);
+    }, [landId]);
+
+  const scores = hSeries
+    .map(r => r["Health Score"])
+    .filter(s => typeof s === "number");
+
   const avg =
-    hSeries.length
-      ? hSeries.reduce(
-          (s, r) => s + r["Health Score"],
-          0
-        ) / hSeries.length
+    scores.length
+      ? scores.reduce((s, v) => s + v, 0) / scores.length
       : 0;
 
   const mn =
-    hSeries.length
-      ? Math.min(
-          ...hSeries.map(
-            r => r["Health Score"]
-          )
-        )
+    scores.length
+      ? Math.min(...scores)
       : 0;
 
   const mx =
-    hSeries.length
-      ? Math.max(
-          ...hSeries.map(
-            r => r["Health Score"]
-          )
-        )
+    scores.length
+      ? Math.max(...scores)
       : 0;
 
   const scoreColor = s => s >= 80 ? "#61ba6a" : s >= 60 ? "#f5c842" : "#fa5d5d";
@@ -225,7 +197,7 @@ export default function CropHealth() {
           <LineChart data={hSeries} margin={{ top:4,right:8,left:-20,bottom:0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e3d1a" />
             <XAxis dataKey="date" tick={{ fill:"#4a7a42",fontSize:isMobile ? 8 : 9,fontFamily:"'Space Mono',monospace" }} />
-            <YAxis tick={{ fill:"#4a7a42",fontSize:isMobile ? 8 : 9,fontFamily:"'Space Mono',monospace" }} />
+            <YAxis domain={[0, 100]} tick={{ fill:"#4a7a42",fontSize:isMobile ? 8 : 9,fontFamily:"'Space Mono',monospace" }} />
             <Tooltip contentStyle={{ background:"#0e1f0c",border:"1px solid #1e3d1a",borderRadius:8,fontFamily:"'Space Mono',monospace",fontSize:11 }} />
             <Line type="monotone" dataKey="Health Score" stroke="#fa5d5d" strokeWidth={2.5} dot={{ r:4,fill:"#fa5d5d" }} />
           </LineChart>

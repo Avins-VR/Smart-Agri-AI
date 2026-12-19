@@ -172,6 +172,33 @@ export const mlApi = {
     ),
 };
 
+// ── Pest detection history (rolling 14 days) ─────────────────────────────────
+export const pestHistoryApi = {
+  getHistory: (landId) =>
+    axios.get(
+      `${BASE}/pest-history/${landId}`,
+      { headers: authHeaders() }
+    ),
+};
+
+// ── Soil moisture prediction history (rolling 14 days) ───────────────────────
+export const soilHistoryApi = {
+  getHistory: (landId) =>
+    axios.get(
+      `${BASE}/soil-history/${landId}`,
+      { headers: authHeaders() }
+    ),
+};
+
+// ── NPK prediction history (previous 14 days, excludes today) ────────────────
+export const npkHistoryApi = {
+  getHistory: (landId) =>
+    axios.get(
+      `${BASE}/npk-history/${landId}`,
+      { headers: authHeaders() }
+    ),
+};
+
 // ── Chatbot API ───────────────────────────────────────────────────────────────
 
 export const chatbotApi = {
@@ -193,6 +220,16 @@ export const advisoryApi = {
       { headers: authHeaders() }
     ),
 };
+
+// ── Crop health score history (rolling 14 days) ──────────────────────────────
+export const healthHistoryApi = {
+  getHistory: (landId) =>
+    axios.get(
+      `${BASE}/crop-health-history/${landId}`,
+      { headers: authHeaders() }
+    ),
+};
+
 
 export function buildFarmContext(liveData, cropInfo) {
   return `You are Smart Agri AI, an expert agriculture assistant integrated into a real-time smart farm monitoring system.

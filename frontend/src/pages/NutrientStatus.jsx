@@ -7,14 +7,16 @@ import Badge from "../components/Badge";
 import SectionHead from "../components/SectionHead";
 import AlertCard from "../components/AlertCard";
 import { useState, useEffect } from "react";
-import {fetch14DayWeather,mlApi} from "../services/api";
+import { npkHistoryApi } from "../services/api";
 import LoadingSpinner from "../components/LoadingSpinner";
 
 export default function NutrientStatus() {
   const {
     liveData,
-    cropInfo
+    land
   } = useFarm();
+  const landId = land?.id || null;
+
   const [nSeries, setNSeries] = useState([]);
   const [pSeries, setPSeries] = useState([]);
   const [kSeries, setKSeries] = useState([]);
@@ -44,77 +46,38 @@ export default function NutrientStatus() {
   useEffect(() => {
 
     async function loadHistory() {
+      if (!landId) {
+        setNSeries([]);
+        setPSeries([]);
+        setKSeries([]);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
 
-        const weatherHistory =
-          await fetch14DayWeather();
-
-        const res =
-          await mlApi.npkHistory({
-
-            weather_history:
-              weatherHistory,
-
-            crop:
-              cropInfo.crop,
-
-            variety:
-              cropInfo.variety,
-
-            soil_type:
-              cropInfo.soil,
-
-            planting_date:
-              cropInfo.plantingDate
-
-          });
+        const res = await npkHistoryApi.getHistory(landId);
 
         if (res.data.success) {
 
-          setNSeries(
-            res.data.history.map(r => ({
-              date:
-                new Date(r.date).toLocaleDateString(
-                  "en-US",
-                  {
-                    month: "short",
-                    day: "numeric"
-                  }
-                ),
-              N: r.n
-            }))
+          const history = res.data.history.filter(
+            r => r.n !== null && r.n !== undefined
           );
 
-          setPSeries(
-            res.data.history.map(r => ({
-              date:
-                new Date(r.date).toLocaleDateString(
-                  "en-US",
-                  {
-                    month: "short",
-                    day: "numeric"
-                  }
-                ),
-              P: r.p
-            }))
-          );
+          const label = r =>
+            new Date(r.date).toLocaleDateString(
+              "en-US",
+              {
+                month: "short",
+                day: "numeric"
+              }
+            );
 
-          setKSeries(
-            res.data.history.map(r => ({
-              date:
-                new Date(r.date).toLocaleDateString(
-                  "en-US",
-                  {
-                    month: "short",
-                    day: "numeric"
-                  }
-                ),
-              K: r.k
-            }))
-          );
+          setNSeries(history.map(r => ({ date: label(r), N: r.n })));
+          setPSeries(history.map(r => ({ date: label(r), P: r.p })));
+          setKSeries(history.map(r => ({ date: label(r), K: r.k })));
         }
-      setLoading(false);
 
       } catch (err) {
 
@@ -122,18 +85,14 @@ export default function NutrientStatus() {
           "NPK History Error",
           err
         );
+      } finally {
         setLoading(false);
       }
     }
 
     loadHistory();
 
-  }, [
-    cropInfo.crop,
-    cropInfo.variety,
-    cropInfo.soil,
-    cropInfo.plantingDate
-  ]);
+  }, [landId]);
 
   const npkBadge = v => <Badge text={v>=60?"Optimal":v>=40?"Moderate":"Low"} variant={v>=60?"green":v>=40?"yellow":"red"} />;
 

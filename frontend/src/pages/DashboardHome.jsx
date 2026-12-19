@@ -20,7 +20,7 @@ import ChatBot           from "../components/ChatBot";
 import LocationMap       from "../components/LocationMap";
 import HealthGauge       from "../components/HealthGauge";
 import { getHealthStatus, generateTimeSeries } from "../utils/farmLogic";
-import {fetch7DayTemp,fetch14DayWeather,mlApi} from "../services/api";
+import {fetch7DayTemp,fetch14DayWeather,mlApi,healthHistoryApi} from "../services/api";
 
 const GreenTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
@@ -33,9 +33,10 @@ const GreenTooltip = ({ active, payload, label }) => {
 };
 
 export default function DashboardHome() {
-  const { liveData, cropInfo, cropAgeInfo, irrRec, weatherLoading } = useFarm();
+  const { liveData, cropInfo, cropAgeInfo, irrRec, weatherLoading, land } = useFarm();
   const [sevenDayTemp, setSevenDayTemp] = useState([]);
   const [moistureSeries, setMoistureSeries] = useState([]);
+  const [healthSeries, setHealthSeries] = useState([]);
 
   const [isMobile, setIsMobile] = useState(
     window.innerWidth <= 768
@@ -54,7 +55,6 @@ export default function DashboardHome() {
         handleResize
       );
   }, []);
-  const healthSeries   = generateTimeSeries(7, liveData.health, 8, "Health");
 
   useEffect(() => {
     fetch7DayTemp().then(setSevenDayTemp).catch(() => setSevenDayTemp(generateTimeSeries(7, liveData.temp, 3, "Temp °C")));
@@ -121,7 +121,50 @@ export default function DashboardHome() {
     cropInfo.variety,
     cropInfo.plantingDate
   ]);
+  useEffect(() => {
 
+    async function loadHealthHistory() {
+
+      if (!land?.id) {
+        setHealthSeries([]);
+        return;
+      }
+
+      try {
+
+        const res = await healthHistoryApi.getHistory(land.id);
+
+        if (res.data.success) {
+
+          setHealthSeries(
+            res.data.history.slice(-7).map(day => ({
+              date: new Date(day.date).toLocaleDateString(
+                "en-US",
+                {
+                  month: "short",
+                  day: "numeric"
+                }
+              ),
+
+              "Health": day.health_score
+
+            }))
+          );
+        }
+
+      } catch (err) {
+
+        console.error(
+          "Dashboard Health History Error",
+          err
+        );
+
+      }
+    }
+
+    loadHealthHistory();
+
+  }, [land?.id]);
   if (weatherLoading) return <LoadingSpinner text="Syncing live farm data…" />;
 
   const hs = getHealthStatus(liveData.health);

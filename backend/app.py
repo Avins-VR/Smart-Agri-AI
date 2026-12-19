@@ -17,6 +17,11 @@ from routes.weather   import weather_bp
 from routes.advisory  import advisory_bp
 from routes.chatbot   import chatbot_bp
 from routes.dashboard import dashboard_bp
+from routes.pest_history import pest_history_bp
+from routes.soil_history import soil_history_bp
+from routes.npk_history import npk_history_bp
+from routes.crop_health_history import crop_health_history_bp
+from scheduler import start_scheduler
 
 def create_app() -> Flask:
     """Application factory — creates and configures the Flask app."""
@@ -48,6 +53,16 @@ def create_app() -> Flask:
     app.register_blueprint(advisory_bp)   # new
     app.register_blueprint(chatbot_bp)    # new
     app.register_blueprint(dashboard_bp)  # new
+    app.register_blueprint(pest_history_bp)
+    app.register_blueprint(soil_history_bp)
+    app.register_blueprint(npk_history_bp)
+    app.register_blueprint(crop_health_history_bp)
+
+    # ── Daily schedulers (pest, soil moisture, NPK, crop health history) ──────
+    # The reloader is disabled below, so the app runs as a single process and
+    # the scheduler can start directly. The jobs are idempotent, so multiple
+    # Gunicorn workers are also safe.
+    start_scheduler()
 
     # ── Global error handlers ─────────────────────────────────────────────────
     @app.errorhandler(404)
@@ -79,5 +94,6 @@ if __name__ == "__main__":
     application.run(
         host="0.0.0.0",
         port=5000,
-        debug=application.config.get("DEBUG", False)
+        debug=application.config.get("DEBUG", False),
+        use_reloader=False
     )

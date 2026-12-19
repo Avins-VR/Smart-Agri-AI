@@ -115,7 +115,7 @@ export default function ChatBot({ mini = false }) {
         </div>
       )}
 
-      <div style={{ maxHeight: mini ? 240 : 400, overflowY:"auto", marginBottom:12 }}>
+      <div style={{ maxHeight: mini ? 240 : 950, overflowY:"auto", marginBottom:12 }}>
         {visibleMsgs.map((msg, i) => (
           <div key={i} style={{ marginBottom:8 }}>
             <p style={{ fontFamily:"'Space Mono',monospace",fontSize:"0.6rem",color:"#3a6633",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:3 }}>
